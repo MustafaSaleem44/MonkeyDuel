@@ -26,9 +26,17 @@ const Dashboard = () => {
           <div className="absolute inset-0 bg-gradient-to-br from-purple-600/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
           <h3 className="text-2xl font-bold text-white mb-3">Practice vs Bot</h3>
           <p className="text-gray-400 mb-6">Hone your skills against an AI opponent with adjustable difficulty levels.</p>
-          <Link to="/game/bot" className="inline-block px-6 py-3 bg-purple-600 text-white font-semibold rounded-lg hover:bg-purple-700 transition-colors w-full text-center relative z-10">
-            Play Offline
-          </Link>
+          <div className="flex flex-col sm:flex-row gap-3 relative z-10">
+            <Link to="/game/bot?diff=Easy" className="flex-1 px-4 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700 transition-colors text-center">
+              Easy
+            </Link>
+            <Link to="/game/bot?diff=Medium" className="flex-1 px-4 py-3 bg-purple-600 text-white font-semibold rounded-lg hover:bg-purple-700 transition-colors text-center">
+              Medium
+            </Link>
+            <Link to="/game/bot?diff=Hard" className="flex-1 px-4 py-3 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 transition-colors text-center">
+              Hard
+            </Link>
+          </div>
         </div>
       </div>
     </div>

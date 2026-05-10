@@ -63,8 +63,12 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('spawnTroop', ({ roomId, word }) => {
-    socket.to(roomId).emit('enemyTroopSpawned', { word });
+  socket.on('spawnTroop', ({ roomId, troop }) => {
+    socket.to(roomId).emit('enemyTroopSpawned', { troop });
+  });
+
+  socket.on('defendTroop', ({ roomId, troopId }) => {
+    socket.to(roomId).emit('troopDefended', { troopId });
   });
 
   socket.on('disconnect', () => {

@@ -1,21 +1,29 @@
-import React, { useState, useEffect, useContext, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useContext, useRef, useCallback } from 'react';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import io from 'socket.io-client';
 import { AuthContext } from '../context/AuthContext';
 import { useBotEngine } from '../hooks/useBotEngine';
+import { getRandomParagraphWords } from '../utils/paragraphs';
 
 const SOCKET_URL = 'http://localhost:5000';
-const WORDS_LIST = ['react', 'node', 'express', 'mongo', 'socket', 'tailwind', 'javascript', 'html', 'css', 'frontend', 'backend'];
+
+// Dynamic speed calculation based on word length. 
+// A short word (3 letters) has speed ~6.5. A long word (10 letters) has speed ~3.
+const getTroopSpeed = (word) => Math.max(0.5, 8 - (word.length * 0.5));
 
 const Game = () => {
   const { mode } = useParams(); // 'bot' or 'multiplayer'
+  const location = useLocation();
+  const queryParams = new URLSearchParams(location.search);
+  const difficulty = queryParams.get('diff') || 'Medium';
+
   const { user } = useContext(AuthContext);
   const navigate = useNavigate();
 
   const [socket, setSocket] = useState(null);
   const [roomId, setRoomId] = useState(null);
   const [gameState, setGameState] = useState('waiting'); // waiting, playing, won, lost
-  const [opponent, setOpponent] = useState(mode === 'bot' ? { username: 'Bot (Medium)' } : null);
+  const [opponent, setOpponent] = useState(mode === 'bot' ? { username: `Bot (${difficulty})` } : null);
   
   const [playerHealth, setPlayerHealth] = useState(100);
   const [enemyHealth, setEnemyHealth] = useState(100);
@@ -25,6 +33,22 @@ const Game = () => {
   
   const [currentInput, setCurrentInput] = useState('');
   const inputRef = useRef(null);
+
+  // Paragraph Mechanics
+  const [myParagraph, setMyParagraph] = useState([]);
+  const [myWordIndex, setMyWordIndex] = useState(0);
+  const [botParagraph, setBotParagraph] = useState([]);
+
+  useEffect(() => {
+    setMyParagraph(getRandomParagraphWords());
+    if (mode === 'bot') {
+      setBotParagraph(getRandomParagraphWords());
+    }
+  }, [mode]);
+
+  const spawnEnemyTroop = useCallback((troop) => {
+    setEnemyTroops(prev => [...prev, troop]);
+  }, []);
 
   // --- MULTIPLAYER SETUP ---
   useEffect(() => {
@@ -42,22 +66,26 @@ const Game = () => {
     });
 
     newSocket.on('enemyTroopSpawned', (data) => {
-      spawnEnemyTroop(data.word);
+      spawnEnemyTroop(data.troop);
+    });
+
+    newSocket.on('troopDefended', (data) => {
+      setPlayerTroops(prev => prev.filter(t => t.id !== data.troopId));
     });
 
     return () => {
       newSocket.disconnect();
     };
-  }, [mode, user]);
+  }, [mode, user, spawnEnemyTroop]);
 
   // --- BOT SETUP ---
-  const handleBotSpawn = (word) => {
+  const handleBotSpawn = useCallback((word) => {
     if (gameState === 'playing') {
-      spawnEnemyTroop(word);
+      spawnEnemyTroop({ id: Date.now() + Math.random(), word, y: 10 });
     }
-  };
+  }, [gameState, spawnEnemyTroop]);
   
-  const { botHealth, setBotHealth, botDefend } = useBotEngine(mode === 'bot' ? 'Medium' : null, handleBotSpawn);
+  const { botHealth, setBotHealth, botDefend } = useBotEngine(mode === 'bot' ? difficulty : null, botParagraph, handleBotSpawn);
 
   useEffect(() => {
     if (mode === 'bot') {
@@ -77,25 +105,30 @@ const Game = () => {
     if (gameState !== 'playing') return;
 
     const interval = setInterval(() => {
-      setPlayerTroops(troops => troops.map(t => ({ ...t, y: t.y - 5 })).filter(t => {
+      setPlayerTroops(troops => troops.map(t => ({ ...t, y: t.y - getTroopSpeed(t.word) })).filter(t => {
         if (t.y < 10) {
-          // Hit enemy base
+          // Hit enemy base. Damage = word length
+          const damage = t.word.length;
           if (mode === 'bot') {
-            setBotHealth(h => Math.max(0, h - 10));
+            setBotHealth(h => Math.max(0, h - damage));
           } else {
-             // Multiplayer hit logic can be simplified for this assignment
-             setEnemyHealth(h => Math.max(0, h - 10)); 
+             setEnemyHealth(h => {
+               const newHealth = Math.max(0, h - damage);
+               if (newHealth <= 0) setGameState('won');
+               return newHealth;
+             }); 
           }
           return false;
         }
         return true;
       }));
 
-      setEnemyTroops(troops => troops.map(t => ({ ...t, y: t.y + 5 })).filter(t => {
+      setEnemyTroops(troops => troops.map(t => ({ ...t, y: t.y + getTroopSpeed(t.word) })).filter(t => {
         if (t.y > 90) {
-          // Hit player base
+          // Hit player base. Damage = word length
+          const damage = t.word.length;
           setPlayerHealth(h => {
-            const newHealth = Math.max(0, h - 10);
+            const newHealth = Math.max(0, h - damage);
             if (newHealth <= 0) setGameState('lost');
             return newHealth;
           });
@@ -109,38 +142,48 @@ const Game = () => {
   }, [gameState, mode, setBotHealth]);
 
   // --- ACTIONS ---
-  const spawnEnemyTroop = (word) => {
-    setEnemyTroops(prev => [...prev, { id: Date.now() + Math.random(), word, y: 10 }]);
-  };
-
   const handleSpawnPlayerTroop = (word) => {
-    setPlayerTroops(prev => [...prev, { id: Date.now() + Math.random(), word, y: 90 }]);
+    const newTroop = { id: Date.now() + Math.random(), word, y: 90 };
+    setPlayerTroops(prev => [...prev, newTroop]);
+    
     if (mode === 'multiplayer' && socket && roomId) {
-      socket.emit('spawnTroop', { roomId, word });
+      socket.emit('spawnTroop', { roomId, troop: { ...newTroop, y: 10 } });
     } else if (mode === 'bot') {
-      botDefend(word, Date.now(), () => {
-        // Bot successfully defended (we could remove our troop, but for simplicity we let it ride and bot just takes no damage, or we remove it)
-        // A complex game would sync this perfectly.
+      botDefend(word, newTroop.id, (troopId) => {
+        setPlayerTroops(prev => prev.filter(t => t.id !== troopId));
       });
     }
   };
 
   const handleInputChange = (e) => {
-    const val = e.target.value.toLowerCase();
+    const val = e.target.value.trim().toLowerCase();
     setCurrentInput(val);
 
-    // Check if we typed a word to defend against an enemy
+    // Option A: Check if we typed an enemy word to defend against it out-of-sequence
     const enemyMatch = enemyTroops.find(t => t.word === val);
     if (enemyMatch) {
       setEnemyTroops(prev => prev.filter(t => t.id !== enemyMatch.id));
       setCurrentInput('');
+      
+      if (mode === 'multiplayer' && socket && roomId) {
+        socket.emit('defendTroop', { roomId, troopId: enemyMatch.id });
+      }
       return;
     }
 
-    // Check if we typed a word to spawn a troop
-    if (WORDS_LIST.includes(val)) {
+    // Check if we typed the current sequential word to spawn our troop
+    if (myParagraph.length > 0 && val === myParagraph[myWordIndex]) {
       handleSpawnPlayerTroop(val);
       setCurrentInput('');
+      
+      const nextIndex = myWordIndex + 1;
+      if (nextIndex >= myParagraph.length) {
+        // We finished the paragraph, fetch a new one
+        setMyParagraph(getRandomParagraphWords());
+        setMyWordIndex(0);
+      } else {
+        setMyWordIndex(nextIndex);
+      }
       return;
     }
   };
@@ -190,14 +233,14 @@ const Game = () => {
         {playerTroops.map(t => (
           <div key={t.id} className="absolute left-1/2 -translate-x-1/2 transition-all duration-100 ease-linear flex flex-col items-center" style={{ top: `${t.y}%`, marginLeft: `${(t.id % 40) - 20}px` }}>
             <span className="text-xs font-bold text-blue-300 bg-slate-800/80 px-2 py-0.5 rounded mb-1">{t.word}</span>
-            <div className="w-8 h-8 bg-blue-500 rounded-full border-2 border-blue-300 shadow-[0_0_10px_rgba(59,130,246,0.8)]"></div>
+            <div className={`rounded-full border-2 border-blue-300 shadow-[0_0_10px_rgba(59,130,246,0.8)] bg-blue-500 flex items-center justify-center`} style={{ width: `${Math.max(20, t.word.length * 6)}px`, height: `${Math.max(20, t.word.length * 6)}px` }}></div>
           </div>
         ))}
 
         {/* Enemy Troops (Moving Down) */}
         {enemyTroops.map(t => (
           <div key={t.id} className="absolute left-1/2 -translate-x-1/2 transition-all duration-100 ease-linear flex flex-col items-center" style={{ top: `${t.y}%`, marginLeft: `${(t.id % 40) - 20}px` }}>
-            <div className="w-8 h-8 bg-red-500 rounded-full border-2 border-red-300 shadow-[0_0_10px_rgba(239,68,68,0.8)]"></div>
+            <div className={`rounded-full border-2 border-red-300 shadow-[0_0_10px_rgba(239,68,68,0.8)] bg-red-500 flex items-center justify-center`} style={{ width: `${Math.max(20, t.word.length * 6)}px`, height: `${Math.max(20, t.word.length * 6)}px` }}></div>
             <span className="text-xs font-bold text-red-300 bg-slate-800/80 px-2 py-0.5 rounded mt-1">{t.word}</span>
           </div>
         ))}
@@ -217,27 +260,31 @@ const Game = () => {
         </div>
 
         {/* Typing Input */}
-        <div className="flex space-x-4">
+        <div className="flex flex-col space-y-4">
+          {/* Paragraph Display */}
+          <div className="bg-slate-900 border border-slate-700 rounded-lg p-4 text-lg leading-relaxed flex flex-wrap gap-x-2 gap-y-1">
+            {myParagraph.map((w, i) => {
+              if (i < myWordIndex) {
+                return <span key={i} className="text-slate-600 line-through">{w}</span>;
+              } else if (i === myWordIndex) {
+                return <span key={i} className="text-white font-bold bg-blue-600/30 px-1 rounded underline">{w}</span>;
+              } else {
+                return <span key={i} className="text-slate-400">{w}</span>;
+              }
+            })}
+          </div>
+
           <input
             ref={inputRef}
             type="text"
             value={currentInput}
             onChange={handleInputChange}
             autoFocus
-            className="flex-grow px-4 py-3 bg-slate-800 border-2 border-blue-500 rounded-lg text-white font-mono text-xl focus:outline-none focus:shadow-[0_0_15px_rgba(59,130,246,0.5)] transition-shadow"
-            placeholder="Type words here to attack or defend..."
+            className="w-full px-4 py-3 bg-slate-800 border-2 border-blue-500 rounded-lg text-white font-mono text-xl focus:outline-none focus:shadow-[0_0_15px_rgba(59,130,246,0.5)] transition-shadow"
+            placeholder={`Type: "${myParagraph[myWordIndex] || ''}" (or type enemy words to defend)`}
           />
         </div>
         
-        {/* Available Words Hint */}
-        <div className="mt-4">
-          <p className="text-xs text-slate-400 mb-1">Available Words to Spawn Troops:</p>
-          <div className="flex flex-wrap gap-2">
-            {WORDS_LIST.map(w => (
-              <span key={w} className="text-xs bg-slate-800 text-slate-300 px-2 py-1 rounded border border-slate-700">{w}</span>
-            ))}
-          </div>
-        </div>
       </div>
     </div>
   );
