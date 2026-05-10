@@ -38,12 +38,38 @@ app.get('/', (req, res) => {
   res.send('Typing Duel API is running');
 });
 
-// Socket.io logic will go here
+let waitingPlayers = [];
+let games = {};
+
 io.on('connection', (socket) => {
   console.log('A user connected:', socket.id);
   
+  socket.on('joinMatchmaking', (userData) => {
+    waitingPlayers.push({ socket, userData });
+    console.log(`${userData.username} joined matchmaking. Total waiting: ${waitingPlayers.length}`);
+
+    if (waitingPlayers.length >= 2) {
+      const p1 = waitingPlayers.shift();
+      const p2 = waitingPlayers.shift();
+
+      const roomId = `room_${p1.socket.id}_${p2.socket.id}`;
+      games[roomId] = { p1: p1.userData, p2: p2.userData, state: 'playing' };
+
+      p1.socket.join(roomId);
+      p2.socket.join(roomId);
+
+      p1.socket.emit('matchFound', { roomId, opponent: p2.userData, playerNumber: 1 });
+      p2.socket.emit('matchFound', { roomId, opponent: p1.userData, playerNumber: 2 });
+    }
+  });
+
+  socket.on('spawnTroop', ({ roomId, word }) => {
+    socket.to(roomId).emit('enemyTroopSpawned', { word });
+  });
+
   socket.on('disconnect', () => {
     console.log('User disconnected:', socket.id);
+    waitingPlayers = waitingPlayers.filter(p => p.socket.id !== socket.id);
   });
 });
 
