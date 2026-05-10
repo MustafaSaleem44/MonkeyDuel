@@ -6,6 +6,7 @@ import { Server } from 'socket.io';
 import cookieParser from 'cookie-parser';
 import connectDB from './db.js';
 import authRoutes from './routes/authRoutes.js';
+import userRoutes from './routes/userRoutes.js';
 
 dotenv.config();
 
@@ -16,7 +17,7 @@ const server = http.createServer(app);
 export const io = new Server(server, {
   cors: {
     origin: 'http://localhost:5173', // Vite default port
-    methods: ['GET', 'POST'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
     credentials: true
   }
 });
@@ -31,6 +32,7 @@ app.use(cookieParser());
 
 // Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
 
 app.get('/', (req, res) => {
   res.send('Typing Duel API is running');
