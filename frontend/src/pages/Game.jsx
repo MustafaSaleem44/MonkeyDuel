@@ -211,7 +211,7 @@ const Game = () => {
   }
 
   return (
-    <div className="flex flex-col h-[85vh] max-w-5xl mx-auto w-full p-4">
+    <div className="flex flex-col h-screen max-w-5xl mx-auto w-full p-2 sm:p-4">
       {/* OPPONENT BASE */}
       <div className="bg-red-950 border-2 border-red-800 rounded-t-xl p-4 flex justify-between items-center z-10 shadow-lg">
         <div>
@@ -260,18 +260,20 @@ const Game = () => {
         </div>
 
         {/* Typing Input */}
-        <div className="flex flex-col space-y-4">
+        <div className="flex flex-col space-y-2 mt-2">
           {/* Paragraph Display */}
-          <div className="bg-slate-900 border border-slate-700 rounded-lg p-4 text-lg leading-relaxed flex flex-wrap gap-x-2 gap-y-1">
-            {myParagraph.map((w, i) => {
-              if (i < myWordIndex) {
-                return <span key={i} className="text-slate-600 line-through">{w}</span>;
-              } else if (i === myWordIndex) {
-                return <span key={i} className="text-white font-bold bg-blue-600/30 px-1 rounded underline">{w}</span>;
+          <div className="bg-slate-900 border border-slate-700 rounded-lg p-2 text-sm leading-relaxed flex flex-wrap gap-x-2 gap-y-1 items-center min-h-[2.5rem]">
+            {myParagraph.slice(Math.max(0, myWordIndex - 3), myWordIndex + 12).map((w, index) => {
+              const originalIndex = Math.max(0, myWordIndex - 3) + index;
+              if (originalIndex < myWordIndex) {
+                return <span key={originalIndex} className="text-slate-600 line-through">{w}</span>;
+              } else if (originalIndex === myWordIndex) {
+                return <span key={originalIndex} className="text-white font-bold bg-blue-600/30 px-1 rounded underline">{w}</span>;
               } else {
-                return <span key={i} className="text-slate-400">{w}</span>;
+                return <span key={originalIndex} className="text-slate-400">{w}</span>;
               }
             })}
+            {myWordIndex + 12 < myParagraph.length && <span className="text-slate-600">...</span>}
           </div>
 
           <input
@@ -280,7 +282,7 @@ const Game = () => {
             value={currentInput}
             onChange={handleInputChange}
             autoFocus
-            className="w-full px-4 py-3 bg-slate-800 border-2 border-blue-500 rounded-lg text-white font-mono text-xl focus:outline-none focus:shadow-[0_0_15px_rgba(59,130,246,0.5)] transition-shadow"
+            className="w-full px-3 py-2 bg-slate-800 border-2 border-blue-500 rounded-lg text-white font-mono text-lg focus:outline-none focus:shadow-[0_0_15px_rgba(59,130,246,0.5)] transition-shadow"
             placeholder={`Type: "${myParagraph[myWordIndex] || ''}" (or type enemy words to defend)`}
           />
         </div>

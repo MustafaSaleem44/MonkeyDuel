@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
@@ -12,9 +12,12 @@ import Admin from './pages/Admin';
 import Game from './pages/Game';
 
 function App() {
+  const location = useLocation();
+  const isGameRoute = location.pathname.startsWith('/game');
+
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col font-sans">
-      <Navbar />
+      {!isGameRoute && <Navbar />}
       <main className="flex-grow flex flex-col relative z-10">
         <Routes>
           <Route path="/" element={<Home />} />
@@ -25,10 +28,9 @@ function App() {
           <Route path="/reset-password/:token" element={<ResetPassword />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/game/:mode" element={<Game />} />
-          {/* We will add more routes later */}
         </Routes>
       </main>
-      <Footer />
+      {!isGameRoute && <Footer />}
     </div>
   );
 }
