@@ -7,6 +7,7 @@ import cookieParser from 'cookie-parser';
 import connectDB from './db.js';
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
+import path from 'path';
 
 dotenv.config();
 
@@ -34,9 +35,19 @@ app.use(cookieParser());
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 
-app.get('/', (req, res) => {
-  res.send('Typing Duel API is running');
-});
+const __dirname = path.resolve();
+
+if (process.env.NODE_ENV === 'production') {
+  app.use(express.static(path.join(__dirname, '../frontend/dist')));
+
+  app.get('*', (req, res) => {
+    res.sendFile(path.resolve(__dirname, '../frontend', 'dist', 'index.html'));
+  });
+} else {
+  app.get('/', (req, res) => {
+    res.send('Typing Duel API is running');
+  });
+}
 
 let waitingPlayers = [];
 let games = {};

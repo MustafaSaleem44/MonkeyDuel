@@ -5,7 +5,7 @@ import { AuthContext } from '../context/AuthContext';
 import { useBotEngine } from '../hooks/useBotEngine';
 import { getRandomParagraphWords } from '../utils/paragraphs';
 
-const SOCKET_URL = 'http://localhost:5000';
+const SOCKET_URL = import.meta.env.MODE === 'production' ? window.location.origin : 'http://localhost:5000';
 
 // Dynamic speed calculation based on word length. 
 // A short word (3 letters) has speed ~6.5. A long word (10 letters) has speed ~3.
