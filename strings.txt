@@ -1,0 +1,3 @@
+3yaeFKT1OeXhfW3Z
+
+mongodb+srv://4mustafasaleem4_db_user:3yaeFKT1OeXhfW3Z@cluster0.put0qqh.mongodb.net/monkeyduel?appName=Cluster0
